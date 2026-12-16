@@ -65,6 +65,19 @@ dialog::backdrop{background:rgba(17,24,39,.4)}
 .ic:hover{border-color:var(--accent);background:var(--accent-bg)}
 .ic svg{width:34px;height:34px;fill:var(--ink)}
 .foot{margin:0;padding:0 16px 12px;color:var(--muted);font-size:12px}
+.drop{display:flex;flex-direction:column;align-items:center;gap:6px;border:2px dashed var(--line2);border-radius:10px;padding:18px;text-align:center;color:var(--muted)}
+.drop.over{border-color:var(--accent);background:var(--accent-bg)}
+.drop b{color:var(--ink)}
+.trview{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.trview figure{margin:0;display:flex;flex-direction:column;gap:4px}
+.trview figcaption{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.trbox{position:relative;border:1px solid var(--line);border-radius:8px;background:#fff;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;overflow:hidden;
+ background-image:linear-gradient(45deg,#F3F4F6 25%,transparent 25%,transparent 75%,#F3F4F6 75%),linear-gradient(45deg,#F3F4F6 25%,transparent 25%,transparent 75%,#F3F4F6 75%);background-size:16px 16px;background-position:0 0,8px 8px}
+.trbox canvas,.trbox svg{max-width:100%;max-height:100%;display:block}
+.trbox svg{position:absolute;inset:0;width:100%;height:100%}
+.trbox .busy{position:absolute;right:6px;bottom:4px;font-size:11px;color:var(--muted);background:#fff;border-radius:4px;padding:0 4px}
+.trctl{display:flex;flex-direction:column;gap:8px}
+@media(max-width:560px){.trview{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -79,7 +92,7 @@ dialog::backdrop{background:rgba(17,24,39,.4)}
   <aside class="side" aria-label="Tools">
     <section class="card">
       <h2>Add</h2>
-      <div class="row"><button class="btn" id="addText">+ Text</button><button class="btn" id="addPic">+ Picture</button></div>
+      <div class="row"><button class="btn" id="addText">+ Text</button><button class="btn" id="addPic">+ Picture</button><button class="btn" id="addTrace" title="Trace a PNG or JPEG into a cut shape">+ Trace</button></div>
     </section>
 
     <section class="card" id="selCard">
@@ -141,6 +154,28 @@ dialog::backdrop{background:rgba(17,24,39,.4)}
   </div>
 </dialog>
 
+<dialog id="traceDlg" aria-labelledby="trTitle">
+  <div class="dhead"><h2 id="trTitle">Trace an image</h2><span class="sp"></span><button class="btn" id="trClose">Cancel</button></div>
+  <div class="dbody">
+    <label class="drop" id="drop"><b>Choose a PNG or JPEG</b>or drop it here<input id="trFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden><span class="hint">Your image stays on this computer. It isn't uploaded anywhere.</span></label>
+    <div id="trMain" hidden>
+      <div class="trview">
+        <figure><figcaption>Your image</figcaption><div class="trbox"><canvas id="trOrig"></canvas></div></figure>
+        <figure><figcaption>What will be cut</figcaption><div class="trbox"><canvas id="trBW"></canvas><svg id="trSvg" preserveAspectRatio="xMidYMid meet"></svg><span class="busy" id="trBusy" hidden>tracing…</span></div></figure>
+      </div>
+      <div class="trctl">
+        <label class="sl">Threshold<input id="trThr" type="range" min="1" max="254" step="1"><output id="trThrOut"></output></label>
+        <label class="sl">Smoothness<input id="trSmooth" type="range" min="0" max="100" step="1" value="50"><output id="trSmoothOut"></output></label>
+        <label class="sl">Ignore specks<input id="trSpeck" type="range" min="0" max="200" step="1" value="10"><output id="trSpeckOut"></output></label>
+        <div class="row"><button class="btn" id="trInvert" aria-pressed="false">Invert</button><button class="btn" id="trOther">Choose another image</button></div>
+        <p class="hint" id="trHint">Works best on simple, high-contrast images like logos, silhouettes and clip art. Photos come out messy.</p>
+        <button class="btn primary big" id="trApply" disabled>Add to mat</button>
+      </div>
+    </div>
+  </div>
+  <p class="foot">Tracing by Potrace (GPL-2.0), the same engine as Inkscape's Trace Bitmap.</p>
+</dialog>
+
 <dialog id="pick" aria-labelledby="pickTitle">
   <div class="dhead"><h2 id="pickTitle">Pick a picture</h2><input id="find" type="search" placeholder="Search: heart, star, paw…" aria-label="Search pictures" autocomplete="off"><button class="btn" id="pickClose">Close</button></div>
   <div class="icons" id="icons"></div>
@@ -151,6 +186,7 @@ dialog::backdrop{background:rgba(17,24,39,.4)}
 <script src="vendor/opentype.min.js"></script>
 <script src="vendor/paper-core.min.js"></script>
 <script src="vendor/clipper.js"></script>
+<script src="vendor/potrace.js"></script>
 <script>
 {
 // ================= SETTINGS =================
@@ -248,10 +284,10 @@ function textD(o) {
   return {d: ds.join(' '), missing};
 }
 function geom(o) {
-  const key = JSON.stringify([o.kind, o.text, o.font, o.icon, o.size, o.spacing, o.curve, o.rot, o.flipX, o.flipY]);
+  const key = JSON.stringify([o.kind, o.text, o.font, o.icon, o.tid, o.size, o.spacing, o.curve, o.rot, o.flipX, o.flipY]);
   if (geomCache.has(key)) return geomCache.get(key);
   let base;
-  if (o.kind === 'icon') { const ic = ICON[o.icon]; base = ic ? {d: ic.d, iconScale: o.size / 256} : null; }
+  if (o.kind === 'icon') { const d = o.d || (ICON[o.icon] || {}).d; base = d ? {d, iconScale: o.size / 256} : null; }
   else base = textD(o);
   if (!base) return null;
   let out;
@@ -372,7 +408,7 @@ function draw() {
     if (ol.border) el('path', {d: ol.border, fill: '#1F2937'}, cv);
     state.objs.forEach((o, i) => {
       const p = placed(o); if (!p) return;
-      const g = el('g', {class: 'obj', 'data-i': i, tabindex: 0, role: 'button', 'aria-label': o.kind === 'icon' ? `Picture: ${(ICON[o.icon] || {}).label}` : `Text: ${o.text || 'empty'}`}, cv);
+      const g = el('g', {class: 'obj', 'data-i': i, tabindex: 0, role: 'button', 'aria-label': o.kind === 'icon' ? `Picture: ${o.label || (ICON[o.icon] || {}).label}` : `Text: ${o.text || 'empty'}`}, cv);
       const pad = 6 * U;
       el('rect', {x: p.left - pad, y: p.top - pad, width: p.bw + 2 * pad, height: p.bh + 2 * pad, fill: 'transparent'}, g);
       if (p.d) el('path', {d: p.d, transform: `translate(${p.tx.toFixed(2)} ${p.ty.toFixed(2)})`, fill: '#1F2937'}, g);
@@ -432,7 +468,7 @@ function syncPanel() {
   const icon = o.kind === 'icon';
   $('selTitle').textContent = icon ? 'Selected picture' : 'Selected text';
   $('text').hidden = icon; $('picked').hidden = !icon; $('fontBox').hidden = icon; $('spRow').hidden = icon; $('cvRow').hidden = icon;
-  if (icon) { const ic = ICON[o.icon] || {}; $('pickedPath').setAttribute('d', ic.d || ''); $('pickedName').textContent = ic.label || ''; }
+  if (icon) { const ic = ICON[o.icon] || {}; $('pickedPath').setAttribute('d', o.d || ic.d || ''); $('pickedName').textContent = o.label || ic.label || ''; $('change').hidden = !!o.d; }
   else {
     if (document.activeElement !== $('text')) $('text').value = o.text;
     document.querySelectorAll('.fo').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === o.font));
@@ -506,6 +542,93 @@ $('pick').addEventListener('click', e => {
   });
   $('pick').close();
 });
+
+// ---------- trace an image (Potrace, like Inkscape's Trace Bitmap) ----------
+const TR = {img: null, w: 0, h: 0, rgba: null, d: '', job: 0, invert: false};
+const MAXPX = 800; // images are scaled to fit this size before tracing
+const lum = (r, g, b, a) => { const o = a / 255; return 0.2126 * (255 + (r - 255) * o) + 0.7152 * (255 + (g - 255) * o) + 0.0722 * (255 + (b - 255) * o); };
+function openTrace() { $('trMain').hidden = !TR.rgba; $('drop').hidden = !!TR.rgba; $('traceDlg').showModal(); if (TR.rgba) retrace(); }
+$('addTrace').onclick = openTrace;
+$('trClose').onclick = () => $('traceDlg').close();
+$('trOther').onclick = () => $('trFile').click();
+$('trFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadTraceFile(f); e.target.value = ''; });
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) loadTraceFile(f); });
+function loadTraceFile(file) {
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, MAXPX / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+    const c = $('trOrig'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); x.clearRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+    Object.assign(TR, {w, h, rgba: x.getImageData(0, 0, w, h).data, invert: false});
+    $('trBW').width = w; $('trBW').height = h; $('trSvg').setAttribute('viewBox', `0 0 ${w} ${h}`);
+    $('trThr').value = otsu(TR.rgba);
+    URL.revokeObjectURL(url);
+    $('drop').hidden = true; $('trMain').hidden = false; retrace();
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); $('drop').querySelector('b').textContent = 'That file couldn’t be opened. Try a PNG or JPEG.'; };
+  img.src = url;
+}
+// starting threshold: Otsu's method, the split that best separates light pixels from dark ones
+function otsu(px) {
+  const hist = new Array(256).fill(0); let n = 0;
+  for (let i = 0; i < px.length; i += 4) { hist[Math.round(lum(px[i], px[i + 1], px[i + 2], px[i + 3]))]++; n++; }
+  let sum = 0; for (let t = 0; t < 256; t++) sum += t * hist[t];
+  let sumB = 0, wB = 0, best = 0, pick = 128;
+  for (let t = 0; t < 255; t++) {
+    wB += hist[t]; if (!wB) continue; const wF = n - wB; if (!wF) break;
+    sumB += t * hist[t]; const mB = sumB / wB, mF = (sum - sumB) / wF, between = wB * wF * (mB - mF) ** 2;
+    if (between > best) { best = between; pick = t; }
+  }
+  // put the line halfway into the gap above the darker group, so both tones land clearly on their side
+  let hi = pick + 1; while (hi < 255 && !hist[hi]) hi++;
+  return Math.max(1, Math.min(254, Math.round((pick + hi) / 2)));
+}
+function smoothParams() { const s = +$('trSmooth').value / 100; return {alphaMax: 0.15 + s * 1.15, optTolerance: 0.1 + s * 0.8}; }
+let trT = null;
+function retrace() {
+  if (!TR.rgba) return;
+  const thr = +$('trThr').value, inv = TR.invert;
+  $('trThrOut').textContent = thr; $('trSmoothOut').textContent = $('trSmooth').value; $('trSpeckOut').textContent = $('trSpeck').value + ' px';
+  $('trInvert').setAttribute('aria-pressed', inv);
+  // instant black-and-white preview
+  const c = $('trBW'), x = c.getContext('2d'), out = x.createImageData(TR.w, TR.h), src = TR.rgba, dst = out.data;
+  for (let i = 0; i < src.length; i += 4) {
+    const dark = lum(src[i], src[i + 1], src[i + 2], src[i + 3]) < thr;
+    const v = (dark !== inv) ? 31 : 255; dst[i] = dst[i + 1] = dst[i + 2] = v; dst[i + 3] = v === 255 ? 40 : 255;
+  }
+  x.putImageData(out, 0, 0); c.style.opacity = 1; $('trSvg').textContent = ''; $('trApply').disabled = true; $('trBusy').hidden = false;
+  clearTimeout(trT); const job = ++TR.job;
+  trT = setTimeout(() => {
+    const p = new PotraceLib.Potrace({threshold: thr, blackOnWhite: !inv, turdSize: +$('trSpeck').value, ...smoothParams()});
+    p.loadImage(new PotraceLib.Jimp(TR.w, TR.h, TR.rgba), () => {});
+    const m = p.getPathTag('#1F2937').match(/ d="([^"]*)"/);
+    if (job !== TR.job) return;
+    TR.d = m ? m[1].trim() : '';
+    $('trBusy').hidden = true;
+    if (!TR.d) { $('trHint').textContent = 'Nothing to cut at this setting. Move the threshold, or try Invert.'; return; }
+    el('path', {d: TR.d, fill: '#1F2937', 'fill-rule': 'evenodd'}, $('trSvg')); c.style.opacity = 0.25;
+    const big = TR.d.length > 400000;
+    $('trHint').textContent = big ? 'This image is very detailed, so it would cut slowly and be hard to weed. Raise “Ignore specks” or use a simpler image.'
+      : 'Works best on simple, high-contrast images like logos, silhouettes and clip art. Photos come out messy.';
+    $('trApply').disabled = big;
+  }, 220);
+}
+['trThr', 'trSmooth', 'trSpeck'].forEach(id => $(id).addEventListener('input', retrace));
+$('trInvert').onclick = () => { TR.invert = !TR.invert; retrace(); };
+$('trApply').onclick = () => {
+  if (!TR.d) return;
+  // even-odd (Potrace) to nonzero (the rest of SVGmatic), then fit into a 256-unit box like the icons
+  const it = new paper.CompoundPath({pathData: TR.d, fillRule: 'evenodd', insert: false}).unite(new paper.Path({insert: false}), {insert: false});
+  const b = it.bounds, k = 256 / Math.max(b.width, b.height);
+  it.translate(new paper.Point(-b.x, -b.y)); it.scale(k, new paper.Point(0, 0));
+  const d = it.pathData.replace(/(\d+\.\d)\d+/g, '$1');
+  change(() => { const a = projArea(); const o = {kind: 'icon', d, tid: Date.now().toString(36), label: 'Traced image', size: 256, rot: 0, x: a.x + a.w / 2, y: a.y + a.h / 2}; fitIn(o, 0.6); placeNew(o); state.objs.push(o); sel = state.objs.length - 1; });
+  $('traceDlg').close();
+};
 
 // ---------- project size ----------
 let pickedPreset = null;
