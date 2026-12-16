@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SVGmatic · MHWPL MakerSpace</title>
+<link rel="stylesheet" href="tool.css">
+<style>
+.main{display:grid;grid-template-columns:320px 1fr;gap:12px;padding:12px;align-items:start}
+@media(max-width:760px){.main{grid-template-columns:1fr}.stage{order:-1;position:static!important}}
+.side{display:flex;flex-direction:column;gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.card h2{margin:0;font-size:11.5px;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.row>.btn{flex:1}
+.txt{width:100%;min-height:38px;padding:4px 10px;border:1px solid var(--line2);border-radius:8px;font-size:17px;font-weight:600}
+.picked{display:flex;align-items:center;gap:10px;border:1px solid var(--line2);border-radius:8px;padding:4px 6px 4px 10px}
+.picked svg{width:28px;height:28px;fill:var(--ink);flex:none}.picked b{flex:1}
+.fontlist{max-height:228px;overflow:auto;border:1px solid var(--line2);border-radius:8px}
+.fontlist .grp{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;padding:3px 10px;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;background:#F9FAFB;border-bottom:1px solid var(--line)}
+.grp.easy{color:var(--ok)}.grp.medium{color:var(--warn)}.grp.tricky{color:#B91C1C}
+.grp span{font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)}
+.fo{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #F3F4F6;background:#fff;padding:4px 10px;font-size:19px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fo:hover{background:#F9FAFB}
+.fo[aria-pressed=true]{background:var(--accent-bg);box-shadow:inset 3px 0 0 var(--accent)}
+.sl{display:grid;grid-template-columns:78px 1fr 64px;align-items:center;gap:8px;font-weight:600}
+.sl output{text-align:right;color:var(--accent-ink);font-variant-numeric:tabular-nums;font-size:13px}
+.sl input{width:100%;accent-color:var(--accent);height:22px}
+.sl.dbl{cursor:default}
+.hint{margin:0;color:var(--muted);font-size:12.5px}
+.empty-sel{margin:0;color:var(--muted);text-align:center;padding:6px 0}
+.msg{margin:0;padding:8px 10px;border-radius:8px;font-weight:600;display:none}
+.msg.ok{display:block;background:var(--ok-bg);color:var(--ok)}
+.msg.err{display:block;background:var(--warn-bg);color:var(--warn)}
+.stage{position:sticky;top:12px;display:flex;flex-direction:column;gap:8px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tools .sp{flex:1}
+.status{font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 12px}
+.status b{color:var(--ink)}
+.status .warn{color:var(--warn);font-weight:700}
+.board{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px}
+@media(max-width:600px){.appbar .org{display:none}}
+svg#cv{display:block;width:100%;height:auto;max-height:calc(100vh - 150px);touch-action:none;user-select:none}
+.obj{cursor:grab}
+.handle{cursor:nwse-resize}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--muted);margin:0}
+.legend i{display:inline-block;width:18px;height:0;border-top:2px dashed var(--guide);vertical-align:middle;margin-right:5px}
+.legend i.cut{border-top:2px solid var(--cut)}
+.legend i.back{border:0;height:10px;width:14px;background:#BFDBFE;border-radius:2px}
+dialog{border:0;border-radius:12px;padding:0;box-shadow:0 20px 50px rgba(0,0,0,.25);color:var(--ink);width:min(760px,94vw);max-height:88vh}
+dialog::backdrop{background:rgba(17,24,39,.4)}
+.dhead{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1}
+.dhead h2{margin:0;font-size:17px;flex:none}
+.dhead input[type=search]{flex:1;min-height:36px;padding:4px 10px;border:1px solid var(--line2);border-radius:8px}
+.dhead .sp{flex:1}
+.dbody{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.pre{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;border:1px solid var(--line2);border-radius:8px;background:#fff;text-align:left}
+.pre b{font-size:14px}.pre span{color:var(--muted);font-size:12.5px}
+.pre[aria-pressed=true]{border-color:var(--accent);background:var(--accent-bg)}
+.custom{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.custom input{width:84px;min-height:36px;padding:4px 8px;border:1px solid var(--line2);border-radius:8px}
+.icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;padding:12px 16px}
+.ic{display:flex;flex-direction:column;align-items:center;gap:3px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:8px 2px;font-size:12px}
+.ic:hover{border-color:var(--accent);background:var(--accent-bg)}
+.ic svg{width:34px;height:34px;fill:var(--ink)}
+.foot{margin:0;padding:0 16px 12px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<header class="appbar">
+  <span class="name">SVGmatic</span><span class="org">MakerSpace · Mary H. Weir Public Library</span>
+  <span class="sp"></span>
+  <button class="btn" id="undo" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
+  <div class="seg" role="group" aria-label="Units"><button data-u="in">in</button><button data-u="mm">mm</button></div>
+</header>
+
+<main class="main">
+  <aside class="side" aria-label="Tools">
+    <section class="card">
+      <h2>Add</h2>
+      <div class="row"><button class="btn" id="addText">+ Text</button><button class="btn" id="addPic">+ Picture</button></div>
+    </section>
+
+    <section class="card" id="selCard">
+      <h2><span id="selTitle">Selected</span></h2>
+      <p class="empty-sel" id="noSel">Click something on the mat to edit it.</p>
+      <div id="selBody" class="card" style="border:0;padding:0">
+        <input id="text" class="txt" type="text" maxlength="40" autocomplete="off" aria-label="Text">
+        <div class="picked" id="picked"><svg viewBox="0 0 256 256" aria-hidden="true"><path id="pickedPath"/></svg><b id="pickedName"></b><button class="btn" id="change">Change</button></div>
+        <div id="fontBox">
+          <div class="fontlist" id="fonts" role="listbox" aria-label="Font"></div>
+        </div>
+        <label class="sl">Size<input id="size" type="range" min="24" max="900" step="2"><output id="sizeOut"></output></label>
+        <label class="sl" id="spRow">Spacing<input id="spacing" type="range" min="-0.25" max="0.6" step="0.01"><output id="spOut"></output></label>
+        <label class="sl" id="cvRow">Curve<input id="curve" type="range" min="-300" max="300" step="5"><output id="cvOut"></output></label>
+        <label class="sl">Rotate<input id="rot" type="range" min="-180" max="180" step="1"><output id="rotOut"></output></label>
+        <div class="row"><button class="btn" id="flipX" aria-pressed="false">⇋ Flip across</button><button class="btn" id="flipY" aria-pressed="false">⇵ Flip up/down</button></div>
+        <div class="row"><button class="btn" id="dup">Duplicate</button><button class="btn" id="del">Delete</button></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Outline</h2>
+      <div class="seg full" role="group" aria-label="Outline" id="olSeg"><button data-o="none">None</button><button data-o="border">Border</button><button data-o="backing">Backing</button></div>
+      <label class="sl" id="gapRow">Distance<input id="gap" type="range" min="0.02" max="0.75" step="0.01"><output id="gapOut"></output></label>
+      <label class="sl" id="thkRow">Thickness<input id="thk" type="range" min="0.04" max="0.5" step="0.01"><output id="thkOut"></output></label>
+      <p class="hint" id="olHint"></p>
+    </section>
+
+    <section class="card">
+      <h2>Send or save</h2>
+      <input id="who" class="txt" type="text" maxlength="30" placeholder="Your first name" aria-label="Your first name" autocomplete="off">
+      <button class="btn primary big" id="send">Send to the cutter</button>
+      <p class="msg" id="msg" role="status"></p>
+      <div class="row"><button class="btn" id="dl">Download SVG</button><button class="btn" id="dlBack" hidden>Download backing</button></div>
+      <div class="seg full" role="group" aria-label="What the file includes" id="exSeg"><button data-e="trim">Just the design</button><button data-e="mat">Keep mat position</button></div>
+      <button class="btn" id="reset">Start over</button>
+    </section>
+  </aside>
+
+  <section class="stage" aria-label="Cutting mat">
+    <div class="tools">
+      <button class="btn" id="projBtn"></button>
+      <button class="btn" id="zoomBtn" aria-pressed="false">Zoom to project</button>
+      <button class="btn" id="cutBtn" aria-pressed="false">Show cut lines</button>
+      <span class="sp"></span>
+    </div>
+    <div class="status" id="status" aria-live="polite"></div>
+    <div class="board"><svg id="cv" role="img" aria-label="12 by 12 inch cutting mat with your design"></svg></div>
+    <p class="legend"><span><i></i>Red box: your project size. A guide only, not cut.</span><span id="lgCut" hidden><i class="cut"></i>Cut lines</span><span id="lgBack" hidden><i class="back"></i>Backing (its own file)</span></p>
+  </section>
+</main>
+
+<dialog id="projDlg" aria-labelledby="projTitle">
+  <div class="dhead"><h2 id="projTitle">What size is your project?</h2><span class="sp"></span><button class="btn" id="projClose">Done</button></div>
+  <div class="dbody">
+    <p class="hint">A red guide box shows this size on the mat, so you can build your design inside it. It won't be cut.</p>
+    <div class="presets" id="presets"></div>
+    <div class="custom"><b>Custom:</b> <input id="cw" type="number" min="0.25" step="0.25" aria-label="Width"> × <input id="ch" type="number" min="0.25" step="0.25" aria-label="Height"> <span id="cu"></span><button class="btn" id="cset">Use this size</button></div>
+  </div>
+</dialog>
+
+<dialog id="pick" aria-labelledby="pickTitle">
+  <div class="dhead"><h2 id="pickTitle">Pick a picture</h2><input id="find" type="search" placeholder="Search: heart, star, paw…" aria-label="Search pictures" autocomplete="off"><button class="btn" id="pickClose">Close</button></div>
+  <div class="icons" id="icons"></div>
+  <p class="foot">Pictures: Phosphor Icons (MIT License). Fonts: Google Fonts (open licenses).</p>
+</dialog>
+
+<script src="icons.js"></script>
+<script src="vendor/opentype.min.js"></script>
+<script src="vendor/paper-core.min.js"></script>
+<script src="vendor/clipper.js"></script>
+<script>
+{
+// ================= SETTINGS =================
+const PPI = 96;                        // drawing units per inch
+const MAT = 12;                        // cutting mat, inches square
+const FONTS = [                        // [file in fonts/, name, weeding level]
+  ['luckiest-guy','Luckiest Guy','easy'], ['titan-one','Titan One','easy'], ['chewy','Chewy','easy'], ['fredoka','Fredoka','easy'],
+  ['sniglet','Sniglet','easy'], ['bungee','Bungee','easy'], ['alfa-slab-one','Alfa Slab One','easy'], ['black-ops-one','Black Ops One','easy'],
+  ['graduate','Graduate','medium'], ['lobster','Lobster','medium'], ['pacifico','Pacifico','medium'], ['leckerli-one','Leckerli One','medium'],
+  ['permanent-marker','Permanent Marker','medium'], ['stardos-stencil','Stardos Stencil','medium'], ['playfair-display','Playfair Display','medium'],
+  ['berkshire-swash','Berkshire Swash','medium'], ['caveat-brush','Caveat Brush','medium'],
+  ['abril-fatface','Abril Fatface','tricky'], ['dancing-script','Dancing Script','tricky'], ['mountains-of-christmas','Mountains of Christmas','tricky'],
+  ['great-vibes','Great Vibes','tricky'], ['sacramento','Sacramento','tricky'],
+];
+const LEVELS = {easy: 'Easy to weed', medium: 'Medium', tricky: 'Tricky: thin parts'};
+const PRESETS = [                      // project sizes in inches
+  ['Notebook cover', 5, 8], ['Tote bag', 10, 10], ['T-shirt front', 10, 12], ['Kid T-shirt', 7, 8],
+  ['Mug wrap', 8.5, 3.5], ['Water bottle', 3, 6], ['Sticker', 3, 3], ['Keychain', 2.5, 1], ['Bookmark', 2, 6],
+];
+// ============================================
+const W = MAT * PPI, H = MAT * PPI, NS = 'http://www.w3.org/2000/svg';
+const $ = id => document.getElementById(id);
+const cv = $('cv');
+paper.setup(new paper.Size(10, 10));
+const ICON = Object.fromEntries(window.ICONS.map(i => [i.id, i]));
+const fontBufs = {}, fonts = {};
+
+// ---------- state ----------
+const KEY = 'svgmaker-v2';
+const blank = () => ({project: null, units: 'in', exportMode: 'trim', zoom: false, outline: {mode: 'none', gap: 0.2, thick: 0.15}, objs: []});
+let state;
+try { state = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+if (!state || !Array.isArray(state.objs)) state = blank();
+state = Object.assign(blank(), state, {outline: Object.assign(blank().outline, state.outline || {})});
+const q = new URLSearchParams(location.search);
+if (q.get('for') === 'notebook') state.project = {w: 5, h: 8, label: 'Notebook cover'};
+if (+q.get('w') > 0 && +q.get('h') > 0) state.project = {w: Math.min(MAT, +q.get('w')), h: Math.min(MAT, +q.get('h')), label: 'Project'};
+let sel = state.objs.length ? 0 : -1, showCut = false, drag = null;
+
+// undo: snapshots taken shortly after each change settles
+let lastSnap = JSON.stringify(state), undoStack = [], saveT = null;
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    const s = JSON.stringify(state);
+    if (s !== lastSnap) { undoStack.push(lastSnap); if (undoStack.length > 60) undoStack.shift(); lastSnap = s; persist(); }
+    $('undo').disabled = !undoStack.length;
+  }, 350);
+  $('undo').disabled = false;
+}
+function undo() {
+  clearTimeout(saveT);
+  const s = JSON.stringify(state);
+  if (s !== lastSnap) state = JSON.parse(lastSnap);
+  else if (undoStack.length) { lastSnap = undoStack.pop(); state = JSON.parse(lastSnap); }
+  if (sel >= state.objs.length) sel = state.objs.length - 1;
+  persist(); $('undo').disabled = !undoStack.length; refresh();
+}
+
+// ---------- units ----------
+const toU = px => state.units === 'mm' ? px / PPI * 25.4 : px / PPI;
+const fmt = (px, d) => state.units === 'mm' ? `${Math.round(px / PPI * 25.4)} mm` : `${(px / PPI).toFixed(d ?? 1)} in`;
+const fmtIn = inch => state.units === 'mm' ? `${Math.round(inch * 25.4)} mm` : `${+inch.toFixed(2)} in`;
+const projArea = () => state.project ? {w: state.project.w * PPI, h: state.project.h * PPI, x: (W - state.project.w * PPI) / 2, y: (H - state.project.h * PPI) / 2} : {w: W, h: H, x: 0, y: 0};
+
+// ---------- geometry ----------
+const geomCache = new Map();
+function textD(o) {
+  const font = fonts[o.font]; if (!font) return null;
+  const scale = o.size / font.unitsPerEm, glyphs = font.stringToGlyphs(o.text || '');
+  const parts = []; let x = 0, missing = false;
+  glyphs.forEach((g, i) => {
+    if (g.index === 0 && (o.text || '')[i] && !/\s/.test(o.text[i])) missing = true;
+    const adv = g.advanceWidth * scale;
+    parts.push({g, x, adv});
+    x += adv + (glyphs[i + 1] ? font.getKerningValue(g, glyphs[i + 1]) * scale : 0) + (o.spacing || 0) * o.size;
+  });
+  const total = Math.max(1, x - (o.spacing || 0) * o.size);
+  const A = (o.curve || 0) * Math.PI / 180, R = A ? total / A : 0;
+  const ds = [];
+  for (const p of parts) {
+    let d = p.g.getPath(p.x, 0, o.size).toPathData(2);
+    if (!d) continue;
+    if (A) { // bend the baseline into an arc: each letter rides the circle, tilted to match
+      const it = new paper.CompoundPath({pathData: d, insert: false});
+      const cx = p.x + p.adv / 2, th = (cx - total / 2) / R;
+      it.translate(new paper.Point(-cx, 0));
+      it.rotate(th * 180 / Math.PI, new paper.Point(0, 0));
+      it.translate(new paper.Point(total / 2 + R * Math.sin(th), R - R * Math.cos(th)));
+      d = it.pathData;
+    }
+    ds.push(d);
+  }
+  return {d: ds.join(' '), missing};
+}
+function geom(o) {
+  const key = JSON.stringify([o.kind, o.text, o.font, o.icon, o.size, o.spacing, o.curve, o.rot, o.flipX, o.flipY]);
+  if (geomCache.has(key)) return geomCache.get(key);
+  let base;
+  if (o.kind === 'icon') { const ic = ICON[o.icon]; base = ic ? {d: ic.d, iconScale: o.size / 256} : null; }
+  else base = textD(o);
+  if (!base) return null;
+  let out;
+  if (!base.d) out = {d: '', b: {x: 0, y: -o.size * .7, width: o.size * .6, height: o.size * .7}, missing: base.missing};
+  else {
+    const it = new paper.CompoundPath({pathData: base.d, insert: false});
+    if (base.iconScale) it.scale(base.iconScale, new paper.Point(0, 0));
+    const c = it.bounds.center;
+    if (o.flipX) it.scale(-1, 1, c);
+    if (o.flipY) it.scale(1, -1, c);
+    if (o.rot) it.rotate(o.rot, c);
+    const b = it.bounds;
+    out = {d: it.pathData, b: {x: b.x, y: b.y, width: b.width, height: b.height}, missing: base.missing};
+  }
+  if (geomCache.size > 400) geomCache.clear();
+  geomCache.set(key, out);
+  return out;
+}
+function placed(o) {
+  const g = geom(o); if (!g) return null;
+  const tx = o.x - (g.b.x + g.b.width / 2), ty = o.y - (g.b.y + g.b.height / 2);
+  return {d: g.d, tx, ty, bw: g.b.width, bh: g.b.height, left: o.x - g.b.width / 2, top: o.y - g.b.height / 2, missing: g.missing};
+}
+// Every letter and picture merged into one outline, like Path > Union in Inkscape.
+function unite() {
+  paper.project.clear();
+  let acc = null;
+  for (const o of state.objs) {
+    const p = placed(o); if (!p || !p.d) continue;
+    const it = new paper.CompoundPath({pathData: p.d, insert: false, fillRule: 'nonzero'});
+    it.translate(new paper.Point(p.tx, p.ty));
+    const clean = it.unite(new paper.Path({insert: false}), {insert: false});
+    acc = acc ? acc.unite(clean, {insert: false}) : clean;
+  }
+  return acc;
+}
+
+// ---------- outlines (Clipper offsets) ----------
+const CL = ClipperLib, SC = 100; // Clipper works in whole numbers, so coordinates are scaled by 100
+function polysOf(item) {
+  const out = [];
+  for (const ch of (item.children && item.children.length ? item.children : [item])) {
+    const c = ch.clone({insert: false}); c.flatten(0.5);
+    const poly = c.segments.map(s => ({X: Math.round(s.point.x * SC), Y: Math.round(s.point.y * SC)}));
+    if (poly.length > 2) out.push(poly);
+  }
+  return out;
+}
+function solid(polys) { // outer edges only, with holes filled in
+  const c = new CL.Clipper(), tree = new CL.PolyTree();
+  c.AddPaths(polys, CL.PolyType.ptSubject, true);
+  c.Execute(CL.ClipType.ctUnion, tree, CL.PolyFillType.pftNonZero, CL.PolyFillType.pftNonZero);
+  return tree.Childs().map(n => n.Contour());
+}
+function grow(polys, px) {
+  const co = new CL.ClipperOffset(2, 0.25 * SC), tree = new CL.PolyTree();
+  co.AddPaths(polys, CL.JoinType.jtRound, CL.EndType.etClosedPolygon);
+  co.Execute(tree, px * SC);
+  return tree.Childs().map(n => n.Contour());
+}
+function polysToD(polys) { return polys.map(p => 'M' + p.map(v => `${(v.X / SC).toFixed(2)},${(v.Y / SC).toFixed(2)}`).join('L') + 'Z').join(''); }
+function outlineParts(design) {
+  const ol = state.outline; if (!design || ol.mode === 'none') return {};
+  const base = solid(polysOf(design)); if (!base.length) return {};
+  if (ol.mode === 'backing') return {backing: polysToD(grow(base, ol.gap * PPI))};
+  const inner = grow(base, ol.gap * PPI), outer = grow(base, (ol.gap + ol.thick) * PPI);
+  const c = new CL.Clipper(), res = [];
+  c.AddPaths(outer, CL.PolyType.ptSubject, true); c.AddPaths(inner, CL.PolyType.ptClip, true);
+  c.Execute(CL.ClipType.ctDifference, res, CL.PolyFillType.pftNonZero, CL.PolyFillType.pftNonZero);
+  return {border: polysToD(res)};
+}
+
+// ---------- drawing ----------
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+let rafPending = false;
+function refresh() { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; syncPanel(); draw(); }); }
+function view() {
+  if (state.zoom && state.project) {
+    const a = projArea(), m = Math.max(0.35 * PPI, Math.max(a.w, a.h) * 0.12), top = m * 0.9;
+    return {x: a.x - m, y: a.y - m - top * 0.3, w: a.w + 2 * m, h: a.h + 2 * m + top * 0.3};
+  }
+  return {x: -34, y: -30, w: W + 48, h: H + 44};
+}
+let U = 1; // drawing units per mat-view unit, so labels and handles keep a steady on-screen size
+function draw() {
+  cv.textContent = '';
+  const v = view(); U = v.w / (W + 48);
+  cv.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
+  const ns = {'vector-effect': 'non-scaling-stroke'};
+  el('rect', {x: 0, y: 0, width: W, height: H, rx: 6 * U, fill: '#FAFAFA', stroke: '#9CA3AF', 'stroke-width': 1.5, ...ns}, cv);
+  const fine = U < 0.6 ? 0.25 : 0.5;
+  for (let i = fine; i < MAT; i += fine) {
+    const major = Math.abs(i - Math.round(i)) < 1e-6, st = major ? '#E2E5E9' : '#F0F1F3';
+    el('line', {x1: i * PPI, y1: 0, x2: i * PPI, y2: H, stroke: st, 'stroke-width': major ? 1.2 : 1, ...ns}, cv);
+    el('line', {x1: 0, y1: i * PPI, x2: W, y2: i * PPI, stroke: st, 'stroke-width': major ? 1.2 : 1, ...ns}, cv);
+  }
+  const fs = 17 * U, lab = {fill: '#6B7280', 'font-size': fs, 'font-family': 'system-ui, sans-serif', 'font-weight': 600, 'text-anchor': 'middle'};
+  for (let i = 0; i <= MAT; i++) {
+    if (i * PPI >= v.x && i * PPI <= v.x + v.w) el('text', {...lab, x: i * PPI, y: Math.max(v.y + fs * 1.05, -10 * U)}, cv).textContent = i;
+    if (i && i * PPI >= v.y + fs * 2 && i * PPI <= v.y + v.h) el('text', {...lab, x: Math.max(v.x + fs * 0.9, -16 * U), y: i * PPI + fs * 0.35}, cv).textContent = i;
+  }
+  // project guide box (visual only)
+  if (state.project) {
+    const a = projArea();
+    el('rect', {x: a.x, y: a.y, width: a.w, height: a.h, fill: 'rgba(220,38,38,0.03)', stroke: '#DC2626', 'stroke-width': 2, 'stroke-dasharray': '9 6', ...ns}, cv);
+    el('text', {x: a.x + 4 * U, y: a.y - 8 * U, fill: '#DC2626', 'font-size': 18 * U, 'font-family': 'system-ui, sans-serif', 'font-weight': 700}, cv).textContent =
+      `${state.project.label || 'Project'} · ${fmtIn(state.project.w)} × ${fmtIn(state.project.h)}`;
+  }
+  // outlines need the merged design; skip them mid-drag to stay smooth
+  const needUnion = showCut || (state.outline.mode !== 'none' && !drag);
+  const design = needUnion ? unite() : null;
+  const ol = design ? outlineParts(design) : {};
+  if (ol.backing) el('path', {d: ol.backing, fill: '#BFDBFE', stroke: showCut ? '#2563EB' : 'none', 'stroke-width': 1.6, 'stroke-dasharray': showCut ? '7 4' : 'none', ...ns}, cv);
+  if (showCut) {
+    if (design) el('path', {d: design.pathData, fill: 'none', stroke: '#EA580C', 'stroke-width': 1.6, 'stroke-linejoin': 'round', ...ns}, cv);
+    if (ol.border) el('path', {d: ol.border, fill: 'none', stroke: '#EA580C', 'stroke-width': 1.6, ...ns}, cv);
+  } else {
+    if (ol.border) el('path', {d: ol.border, fill: '#1F2937'}, cv);
+    state.objs.forEach((o, i) => {
+      const p = placed(o); if (!p) return;
+      const g = el('g', {class: 'obj', 'data-i': i, tabindex: 0, role: 'button', 'aria-label': o.kind === 'icon' ? `Picture: ${(ICON[o.icon] || {}).label}` : `Text: ${o.text || 'empty'}`}, cv);
+      const pad = 6 * U;
+      el('rect', {x: p.left - pad, y: p.top - pad, width: p.bw + 2 * pad, height: p.bh + 2 * pad, fill: 'transparent'}, g);
+      if (p.d) el('path', {d: p.d, transform: `translate(${p.tx.toFixed(2)} ${p.ty.toFixed(2)})`, fill: '#1F2937'}, g);
+      if (i === sel) {
+        el('rect', {x: p.left - pad, y: p.top - pad, width: p.bw + 2 * pad, height: p.bh + 2 * pad, fill: 'none', stroke: '#2563EB', 'stroke-width': 1.5, 'stroke-dasharray': '6 4', rx: 4 * U, ...ns}, g);
+        el('circle', {cx: p.left + p.bw + pad, cy: p.top + p.bh + pad, r: 15 * U, fill: '#2563EB', stroke: '#fff', 'stroke-width': 3, class: 'handle', 'data-h': i, ...ns}, g);
+      }
+    });
+  }
+  $('lgCut').hidden = !showCut; $('lgBack').hidden = !ol.backing;
+  // status line
+  const b = bounds(ol), a = projArea(), bits = [];
+  if (b) bits.push(`Design <b>${fmt(b.x2 - b.x1)} × ${fmt(b.y2 - b.y1)}</b>`);
+  else bits.push('Add text or a picture to begin.');
+  if (design && showCut) { const n = design.children ? design.children.length : 1; bits.push(`${n} cut outline${n === 1 ? '' : 's'}`); }
+  if (b && (b.x1 < -1 || b.y1 < -1 || b.x2 > W + 1 || b.y2 > H + 1)) bits.push('<span class="warn">Part of it is off the mat</span>');
+  else if (b && state.project && (b.x1 < a.x - 1 || b.y1 < a.y - 1 || b.x2 > a.x + a.w + 1 || b.y2 > a.y + a.h + 1)) bits.push('<span class="warn">Part of it is outside the red box</span>');
+  if (state.objs.some(o => o.kind !== 'icon' && (geom(o) || {}).missing)) bits.push('<span class="warn">A font is missing a character you typed</span>');
+  if (drag && state.outline.mode !== 'none') bits.push('Outline updates when you let go');
+  $('status').innerHTML = bits.join('');
+}
+function bounds(ol) {
+  let b = null;
+  const add = r => { b = b ? {x1: Math.min(b.x1, r.x1), y1: Math.min(b.y1, r.y1), x2: Math.max(b.x2, r.x2), y2: Math.max(b.y2, r.y2)} : r; };
+  for (const o of state.objs) { const p = placed(o); if (p && p.d) add({x1: p.left, y1: p.top, x2: p.left + p.bw, y2: p.top + p.bh}); }
+  for (const d of [ol && ol.border, ol && ol.backing]) if (d) { const bb = new paper.CompoundPath({pathData: d, insert: false}).bounds; add({x1: bb.x, y1: bb.y, x2: bb.x + bb.width, y2: bb.y + bb.height}); }
+  return b;
+}
+
+// ---------- side panel ----------
+$('fonts').innerHTML = ['easy', 'medium', 'tricky'].map(lv =>
+  `<div class="grp ${lv}">${LEVELS[lv]}<span>${lv === 'easy' ? 'thick letters' : lv === 'medium' ? 'some thin spots' : 'go big'}</span></div>` +
+  FONTS.filter(f => f[2] === lv).map(([f, name]) => `<button class="fo" data-f="${f}" role="option" aria-pressed="false" style="font-family:'sm-${f}'">${name}</button>`).join('')).join('');
+const css = document.createElement('style');
+css.textContent = FONTS.map(([f]) => `@font-face{font-family:"sm-${f}";src:url(fonts/${f}.woff) format("woff");font-display:swap}`).join('');
+document.head.appendChild(css);
+
+const setOut = (id, t) => { $(id).textContent = t; };
+function syncPanel() {
+  document.querySelectorAll('[data-u]').forEach(b => b.setAttribute('aria-pressed', b.dataset.u === state.units));
+  document.querySelectorAll('[data-o]').forEach(b => b.setAttribute('aria-pressed', b.dataset.o === state.outline.mode));
+  document.querySelectorAll('[data-e]').forEach(b => b.setAttribute('aria-pressed', b.dataset.e === state.exportMode));
+  $('projBtn').textContent = state.project ? `Project: ${fmtIn(state.project.w)} × ${fmtIn(state.project.h)}` : 'Set project size';
+  $('zoomBtn').hidden = !state.project; $('zoomBtn').setAttribute('aria-pressed', !!state.zoom); $('zoomBtn').textContent = state.zoom ? 'Show whole mat' : 'Zoom to project';
+  $('cutBtn').setAttribute('aria-pressed', showCut); $('cutBtn').textContent = showCut ? 'Hide cut lines' : 'Show cut lines';
+  const om = state.outline.mode;
+  $('gapRow').hidden = om === 'none'; $('thkRow').hidden = om !== 'border';
+  $('gap').value = state.outline.gap; $('thk').value = state.outline.thick;
+  setOut('gapOut', fmtIn(state.outline.gap)); setOut('thkOut', fmtIn(state.outline.thick));
+  $('olHint').textContent = om === 'none' ? 'Add a border ring (sticker look) or a solid backing shape behind your design.'
+    : om === 'border' ? 'A ring around everything, cut with your design. Distance is the gap; thickness is the ring.'
+    : 'A solid shape behind your design, saved as its own file: cut it from a second color, or use it as a keychain base in Tinkercad.';
+  $('dlBack').hidden = om !== 'backing';
+  const o = state.objs[sel];
+  $('noSel').hidden = !!o; $('selBody').hidden = !o;
+  if (!o) { $('selTitle').textContent = 'Selected'; return; }
+  const icon = o.kind === 'icon';
+  $('selTitle').textContent = icon ? 'Selected picture' : 'Selected text';
+  $('text').hidden = icon; $('picked').hidden = !icon; $('fontBox').hidden = icon; $('spRow').hidden = icon; $('cvRow').hidden = icon;
+  if (icon) { const ic = ICON[o.icon] || {}; $('pickedPath').setAttribute('d', ic.d || ''); $('pickedName').textContent = ic.label || ''; }
+  else {
+    if (document.activeElement !== $('text')) $('text').value = o.text;
+    document.querySelectorAll('.fo').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === o.font));
+    $('spacing').value = o.spacing || 0; setOut('spOut', ((o.spacing || 0) > 0 ? '+' : '') + Math.round((o.spacing || 0) * 100));
+    $('curve').value = o.curve || 0; setOut('cvOut', !o.curve ? 'Straight' : (o.curve > 0 ? 'Arch ' : 'Smile ') + Math.abs(o.curve) + '°');
+  }
+  const p = placed(o);
+  $('size').value = o.size; setOut('sizeOut', p ? fmt(Math.max(p.bw, p.bh)) : '');
+  $('rot').value = o.rot || 0; setOut('rotOut', (o.rot || 0) + '°');
+  $('flipX').setAttribute('aria-pressed', !!o.flipX); $('flipY').setAttribute('aria-pressed', !!o.flipY);
+}
+function change(fn) { fn(); save(); refresh(); }
+const cur = () => state.objs[sel];
+
+$('fonts').addEventListener('click', e => { const b = e.target.closest('.fo'); if (b && cur() && cur().kind !== 'icon') change(() => { cur().font = b.dataset.f; }); });
+$('text').addEventListener('input', e => { if (cur() && cur().kind !== 'icon') change(() => { cur().text = e.target.value; }); });
+for (const [id, key] of [['size', 'size'], ['spacing', 'spacing'], ['curve', 'curve'], ['rot', 'rot']])
+  $(id).addEventListener('input', e => { if (cur()) change(() => { cur()[key] = +e.target.value; }); });
+$('rot').addEventListener('dblclick', () => cur() && change(() => { cur().rot = 0; }));
+$('curve').addEventListener('dblclick', () => cur() && change(() => { cur().curve = 0; }));
+$('flipX').onclick = () => cur() && change(() => { cur().flipX = !cur().flipX; });
+$('flipY').onclick = () => cur() && change(() => { cur().flipY = !cur().flipY; });
+$('dup').onclick = () => cur() && change(() => { const c = JSON.parse(JSON.stringify(cur())); c.x += 30; c.y += 30; state.objs.push(c); sel = state.objs.length - 1; });
+$('del').onclick = () => cur() && change(() => { state.objs.splice(sel, 1); sel = Math.min(sel, state.objs.length - 1); });
+document.querySelectorAll('[data-u]').forEach(b => b.onclick = () => change(() => { state.units = b.dataset.u; }));
+document.querySelectorAll('[data-o]').forEach(b => b.onclick = () => change(() => { state.outline.mode = b.dataset.o; }));
+document.querySelectorAll('[data-e]').forEach(b => b.onclick = () => change(() => { state.exportMode = b.dataset.e; }));
+$('gap').addEventListener('input', e => change(() => { state.outline.gap = +e.target.value; }));
+$('thk').addEventListener('input', e => change(() => { state.outline.thick = +e.target.value; }));
+$('cutBtn').onclick = () => { showCut = !showCut; refresh(); };
+$('zoomBtn').onclick = () => change(() => { state.zoom = !state.zoom; });
+$('undo').onclick = undo;
+
+// new items land in the project box: in the middle, or just below what's already there
+function placeNew(o) {
+  const a = projArea(), b = bounds({}), p = placed(o);
+  o.x = a.x + a.w / 2; o.y = a.y + a.h / 2;
+  if (b && p) { const y = b.y2 + p.bh / 2 + 0.15 * PPI; o.y = y + p.bh / 2 <= a.y + a.h ? y : Math.max(a.y + p.bh / 2, b.y1 - p.bh / 2 - 0.15 * PPI); }
+}
+// sized to fit the project box
+function fitIn(o, frac) {
+  const a = projArea(), p = placed(o); if (!p || !p.bw) return;
+  const k = Math.min(a.w * frac / p.bw, a.h * frac / p.bh);
+  if (k < 1 || frac >= 0.5) o.size = Math.max(24, Math.min(900, Math.round(o.size * Math.min(k, 1.6))));
+}
+$('addText').onclick = () => {
+  const a = projArea(), last = [...state.objs].reverse().find(o => o.kind !== 'icon');
+  const o = {kind: 'text', text: 'Your text', font: last ? last.font : FONTS[0][0], size: 140, spacing: 0, curve: 0, rot: 0, x: a.x + a.w / 2, y: a.y + a.h / 2};
+  const go = () => change(() => { fitIn(o, 0.8); placeNew(o); state.objs.push(o); sel = state.objs.length - 1; setTimeout(() => { $('text').focus(); $('text').select(); }, 30); });
+  loadFont(o.font).then(go);
+};
+
+// ---------- picture picker ----------
+let pickMode = 'add';
+function showIcons(f = '') {
+  f = f.trim().toLowerCase();
+  const list = window.ICONS.filter(i => !f || i.label.toLowerCase().includes(f) || i.id.includes(f));
+  $('icons').innerHTML = list.length ? list.map(i => `<button class="ic" data-ic="${i.id}"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="${i.d}"/></svg>${i.label}</button>`).join('') : '<p class="hint">No pictures match. Try another word.</p>';
+}
+function openPick(mode) { pickMode = mode; $('find').value = ''; showIcons(); $('pick').showModal(); $('find').focus(); }
+$('addPic').onclick = () => openPick('add');
+$('change').onclick = () => openPick('change');
+$('pickClose').onclick = () => $('pick').close();
+$('find').addEventListener('input', e => showIcons(e.target.value));
+$('pick').addEventListener('click', e => {
+  if (e.target === $('pick')) return $('pick').close();
+  const b = e.target.closest('.ic'); if (!b) return;
+  change(() => {
+    if (pickMode === 'change' && cur() && cur().kind === 'icon') cur().icon = b.dataset.ic;
+    else { const a = projArea(); const o = {kind: 'icon', icon: b.dataset.ic, size: 192, rot: 0, x: a.x + a.w / 2, y: a.y + a.h / 2}; fitIn(o, 0.45); placeNew(o); state.objs.push(o); sel = state.objs.length - 1; }
+  });
+  $('pick').close();
+});
+
+// ---------- project size ----------
+let pickedPreset = null;
+function renderPresets() {
+  $('presets').innerHTML = PRESETS.map(([n, w, h], i) => `<button class="pre" data-p="${i}" aria-pressed="${!!state.project && state.project.w === w && state.project.h === h}"><b>${n}</b><span>${fmtIn(w)} × ${fmtIn(h)}</span></button>`).join('') +
+    `<button class="pre" data-p="none" aria-pressed="${!state.project}"><b>No guide box</b><span>Use the whole mat</span></button>`;
+  const f = state.units === 'mm' ? 25.4 : 1;
+  $('cu').textContent = state.units; $('cw').step = $('ch').step = state.units === 'mm' ? 1 : 0.25;
+  $('cw').value = state.project ? +(state.project.w * f).toFixed(2) : ''; $('ch').value = state.project ? +(state.project.h * f).toFixed(2) : '';
+}
+function setProject(p) {
+  change(() => {
+    const before = projArea(); state.project = p; const after = projArea();
+    state.zoom = !!p && Math.max(p.w, p.h) <= 4;
+    // keep the design in the same place relative to the guide box
+    const dx = (after.x + after.w / 2) - (before.x + before.w / 2), dy = (after.y + after.h / 2) - (before.y + before.h / 2);
+    state.objs.forEach(o => { o.x += dx; o.y += dy; });
+  });
+  $('projDlg').close();
+}
+function openProject() { renderPresets(); $('projDlg').showModal(); }
+$('projBtn').onclick = openProject;
+$('projClose').onclick = () => $('projDlg').close();
+$('presets').addEventListener('click', e => {
+  const b = e.target.closest('.pre'); if (!b) return;
+  if (b.dataset.p === 'none') return setProject(null);
+  const [label, w, h] = PRESETS[+b.dataset.p]; setProject({w, h, label});
+});
+$('cset').onclick = () => {
+  const f = state.units === 'mm' ? 25.4 : 1, w = +$('cw').value / f, h = +$('ch').value / f;
+  if (w > 0 && h > 0) setProject({w: Math.min(MAT, w), h: Math.min(MAT, h), label: 'Project'});
+};
+
+// ---------- drag, resize, keyboard ----------
+const pt = e => { const m = cv.getScreenCTM().inverse(); const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m); return {x: p.x, y: p.y}; };
+cv.addEventListener('pointerdown', e => {
+  if (showCut) return;
+  const h = e.target.closest('[data-h]'), g = e.target.closest('.obj');
+  if (!g) { sel = -1; refresh(); return; }
+  const i = +g.dataset.i, o = state.objs[i], p0 = pt(e);
+  sel = i;
+  if (h) { const p = placed(o); drag = {mode: 'size', i, cx: p.left, cy: p.top, d0: p.bw + p.bh, size0: o.size, bw: p.bw, bh: p.bh}; }
+  else drag = {mode: 'move', i, dx: p0.x - o.x, dy: p0.y - o.y};
+  cv.setPointerCapture(e.pointerId); refresh(); e.preventDefault();
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const p = pt(e), o = state.objs[drag.i];
+  if (drag.mode === 'move') { o.x = Math.round(p.x - drag.dx); o.y = Math.round(p.y - drag.dy); }
+  else { // top-left corner stays put; bottom-right follows the pointer
+    const k = Math.max(0.05, ((p.x - drag.cx) + (p.y - drag.cy)) / drag.d0);
+    o.size = Math.round(Math.min(900, Math.max(24, drag.size0 * k)));
+    const kk = o.size / drag.size0; o.x = drag.cx + drag.bw * kk / 2; o.y = drag.cy + drag.bh * kk / 2;
+  }
+  refresh();
+});
+const endDrag = () => { if (drag) { drag = null; save(); refresh(); } };
+cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+document.addEventListener('keydown', e => {
+  const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== 'range';
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); return; }
+  if (typing || !cur() || document.querySelector('dialog[open]')) return;
+  const step = e.shiftKey ? 48 : 6;
+  const mv = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[e.key];
+  if (mv && (document.activeElement.closest && document.activeElement.closest('#cv'))) { e.preventDefault(); change(() => { cur().x += mv[0]; cur().y += mv[1]; }); }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && document.activeElement.closest && document.activeElement.closest('#cv')) { e.preventDefault(); $('del').click(); }
+});
+cv.addEventListener('focusin', e => { const g = e.target.closest('.obj'); if (g && +g.dataset.i !== sel) { sel = +g.dataset.i; refresh(); } });
+
+// ---------- export ----------
+function buildFiles() {
+  const design = unite(); if (!design) return null;
+  const ol = outlineParts(design);
+  let main = design.pathData + (ol.border ? ' ' + ol.border : '');
+  const items = [main, ol.backing].filter(Boolean).map(d => new paper.CompoundPath({pathData: d, insert: false}));
+  let fr;
+  if (state.exportMode === 'mat') fr = {x: 0, y: 0, w: W, h: H};
+  else { let b = items[0].bounds; for (const it of items.slice(1)) b = b.unite(it.bounds); fr = {x: b.x, y: b.y, w: b.width, h: b.height}; }
+  const out = items.map(it => { it.translate(new paper.Point(-fr.x, -fr.y)); return {d: it.pathData, w: +fr.w.toFixed(2), h: +fr.h.toFixed(2)}; });
+  return {main: out[0], backing: ol.backing ? out[1] : null};
+}
+const svgText = s => `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${(s.w / PPI).toFixed(3)}in" height="${(s.h / PPI).toFixed(3)}in" viewBox="0 0 ${s.w} ${s.h}">\n<path d="${s.d}" fill="#000000" fill-rule="nonzero"/>\n</svg>\n`;
+const baseName = () => ($('who').value.trim() || 'my-design').replace(/[^\w-]+/g, '_');
+const say = (t, ok) => { $('msg').textContent = t; $('msg').className = 'msg ' + (ok ? 'ok' : 'err'); };
+function download(s, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([svgText(s)], {type: 'image/svg+xml'})); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+$('dl').onclick = () => { const f = buildFiles(); if (!f) return say('Add text or a picture first.', false); download(f.main, baseName() + '.svg'); };
+$('dlBack').onclick = () => { const f = buildFiles(); if (!f || !f.backing) return say('Add text or a picture first.', false); download(f.backing, baseName() + '-backing.svg'); };
+$('send').onclick = async () => {
+  const name = $('who').value.trim();
+  if (!name) { say('Type your first name so staff know whose design it is.', false); $('who').focus(); return; }
+  const f = buildFiles(); if (!f) return say('Add text or a picture first.', false);
+  const btn = $('send'); btn.disabled = true; btn.textContent = 'Sending…';
+  try {
+    let pos = 0;
+    for (const [job, label] of [[f.main, name], [f.backing, name + ' (backing)']]) {
+      if (!job) continue;
+      const r = await fetch('api/queue', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: label, ...job})});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'The cutter queue isn’t answering.');
+      pos = pos || j.position;
+    }
+    say(`Sent! You’re number ${pos} in line${f.backing ? ' (design and backing)' : ''}.`, true);
+  } catch (err) {
+    say(`${err.message && err.message.length < 90 ? err.message : 'Couldn’t reach the cutter.'} You can use Download SVG instead.`, false);
+  } finally { setTimeout(() => { btn.disabled = false; btn.textContent = 'Send to the cutter'; }, 2500); }
+};
+let resetT = null;
+$('reset').onclick = e => {
+  const b = e.currentTarget;
+  if (!resetT) { b.textContent = 'Tap again to clear everything'; b.classList.add('danger-armed'); resetT = setTimeout(() => { resetT = null; b.textContent = 'Start over'; b.classList.remove('danger-armed'); }, 3000); return; }
+  clearTimeout(resetT); resetT = null; b.textContent = 'Start over'; b.classList.remove('danger-armed');
+  change(() => { const u = state.units; state = blank(); state.units = u; sel = -1; showCut = false; $('msg').className = 'msg'; });
+  openProject();
+};
+
+// ---------- fonts and start ----------
+function loadFont(f) {
+  if (fonts[f]) return Promise.resolve();
+  return (fontBufs[f] ||= fetch(`fonts/${f}.woff`).then(r => r.arrayBuffer())).then(buf => { fonts[f] = fonts[f] || opentype.parse(buf); });
+}
+const needed = [...new Set(state.objs.filter(o => o.kind !== 'icon').map(o => o.font).concat(FONTS[0][0]))];
+Promise.all(needed.map(loadFont)).then(() => {
+  refresh();
+  if (!state.project && !state.objs.length && !q.get('w') && q.get('for') !== 'notebook') openProject();
+}).catch(() => { $('status').textContent = 'The fonts didn’t load. Refresh the page.'; });
+// load the rest quietly so switching fonts is instant
+setTimeout(() => FONTS.forEach(([f]) => loadFont(f).then(() => { if (state.objs.some(o => o.font === f)) refresh(); })), 300);
+$('fonts').addEventListener('click', e => { const b = e.target.closest('.fo'); if (b) loadFont(b.dataset.f).then(refresh); }, true);
+}
+</script>
+</body>
+</html>

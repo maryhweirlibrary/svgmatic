@@ -1,0 +1,5 @@
+Fonts in this folder come from Google Fonts (packaged by Fontsource). All are free to use, including at the library:
+- SIL Open Font License 1.1 (https://openfontlicense.org): Titan One, Fredoka, Sniglet, Bungee, Alfa Slab One, Black Ops One,
+  Graduate, Lobster, Leckerli One, Pacifico, Berkshire Swash, Stardos Stencil, Playfair Display, Caveat Brush,
+  Abril Fatface, Dancing Script, Great Vibes, Sacramento
+- Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0): Luckiest Guy, Chewy, Mountains of Christmas, Permanent Marker

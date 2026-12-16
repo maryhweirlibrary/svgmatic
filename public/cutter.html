@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cutter Queue · MHWPL MakerSpace</title>
+<link rel="stylesheet" href="tool.css">
+<style>
+/* Staff view on the cutter laptop: oldest first, big buttons, refreshes on its own. */
+.wrap{max-width:1000px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.status{margin:0;color:var(--muted);font-weight:600}
+.chk{display:flex;align-items:center;gap:8px;font-weight:600;background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:6px 10px}
+.chk input{width:18px;height:18px;accent-color:var(--accent)}
+.list{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.job{display:grid;grid-template-columns:44px 200px 1fr auto;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.job.new{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+.pos{width:36px;height:36px;border-radius:18px;background:var(--ink);color:#fff;font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:center}
+.thumb{height:84px;background:#FAFAFA;border:1px solid var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;padding:6px}
+.thumb svg{max-width:100%;max-height:100%}
+.who{font-weight:700;font-size:18px;margin:0}
+.meta{margin:2px 0 0;color:var(--muted)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.done .pos{background:var(--ok)}
+.done{opacity:.7}
+.emptymsg{background:var(--panel);border:1px dashed var(--line2);border-radius:10px;padding:24px;text-align:center;color:var(--muted);font-size:15px}
+details summary{cursor:pointer;font-weight:700;padding:4px 0}
+.code{display:none;gap:8px;align-items:center;background:var(--warn-bg);border-radius:10px;padding:10px 12px}
+.code.show{display:flex}
+.code input{min-height:34px;padding:4px 10px;border:1px solid var(--line2);border-radius:8px}
+@media(max-width:700px){.job{grid-template-columns:40px 1fr}.thumb{grid-column:1/-1;order:3}.acts{grid-column:1/-1;justify-content:flex-start}}
+</style>
+</head>
+<body>
+<header class="appbar"><span class="name">Cutter Queue</span><span class="org">SVGmatic · MakerSpace · Mary H. Weir Public Library</span></header>
+<main class="wrap">
+  <div class="code" id="codebox"><b>Staff code:</b><input id="code" type="password" autocomplete="off" aria-label="Staff code"><button class="btn primary" id="codego">Open queue</button></div>
+  <div class="bar">
+    <p class="status" id="status" aria-live="polite">Loading…</p>
+    <label class="chk"><input type="checkbox" id="mirror"> Download mirrored (for HTV)</label>
+  </div>
+  <ol class="list" id="waiting" aria-label="Waiting to cut"></ol>
+  <details><summary id="doneSum">Already cut</summary><ol class="list" id="done" aria-label="Already cut"></ol></details>
+</main>
+<script>
+{
+const PPI = 96, $ = id => document.getElementById(id);
+const cache = {}, seen = new Map(); // id -> time first seen on this screen
+let first = true, code = '';
+try { code = localStorage.getItem('cq-code') || ''; $('mirror').checked = localStorage.getItem('cq-mirror') === '1'; } catch (e) {}
+$('mirror').onchange = e => { try { localStorage.setItem('cq-mirror', e.target.checked ? '1' : '0') } catch (er) {} };
+
+const api = (path, opt = {}) => fetch('api/queue' + path, {...opt, headers: {'content-type': 'application/json', 'x-staff-code': code, ...(opt.headers || {})}, cache: 'no-store'});
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m === 1 ? '1 minute ago' : m < 60 ? `${m} minutes ago` : `${Math.round(m / 60)} h ago`; };
+const svg = (j, mirror) => `<svg xmlns="http://www.w3.org/2000/svg" width="${(j.w / PPI).toFixed(3)}in" height="${(j.h / PPI).toFixed(3)}in" viewBox="0 0 ${j.w} ${j.h}">` +
+  `<path d="${j.d}" fill="#000000" fill-rule="nonzero"${mirror ? ` transform="translate(${j.w} 0) scale(-1 1)"` : ''}/></svg>`;
+
+async function full(id) {
+  if (cache[id]) return cache[id];
+  const r = await api('/' + id); if (!r.ok) throw new Error('missing');
+  return (cache[id] = await r.json());
+}
+function card(j, n) {
+  const li = document.createElement('li');
+  li.className = 'job' + (j.status === 'cut' ? ' done' : '') + (seen.get(j.id) > 0 && Date.now() - seen.get(j.id) < 60000 && j.status !== 'cut' ? ' new' : '');
+  li.innerHTML = `<div class="pos">${j.status === 'cut' ? '✓' : n}</div><div class="thumb" data-t="${esc(j.id)}"></div>
+    <div><p class="who">${esc(j.name)}</p><p class="meta">${(j.w / PPI).toFixed(1)} × ${(j.h / PPI).toFixed(1)} in · sent ${ago(j.created)}</p></div>
+    <div class="acts">${j.status === 'cut'
+      ? `<button class="btn" data-a="dl">Download again</button><button class="btn" data-a="back">Back to queue</button><button class="btn" data-a="rm">Remove</button>`
+      : `<button class="btn primary" data-a="dl">Download SVG</button><button class="btn" data-a="cut">Mark cut</button>`}</div>`;
+  li.querySelectorAll('[data-a]').forEach(b => b.onclick = () => act(b.dataset.a, j, b));
+  full(j.id).then(f => { const t = li.querySelector('.thumb'); t.innerHTML = svg(f, false).replace(/ width="[^"]*" height="[^"]*"/, ' style="width:100%;height:72px"').replace('fill="#000000"', /\(backing\)$/.test(j.name) ? 'fill="#93C5FD"' : 'fill="#374151"'); }).catch(() => {});
+  return li;
+}
+async function act(a, j, b) {
+  b.disabled = true;
+  try {
+    if (a === 'dl') {
+      const f = await full(j.id), el = document.createElement('a');
+      el.href = URL.createObjectURL(new Blob([svg(f, $('mirror').checked)], {type: 'image/svg+xml'}));
+      el.download = j.name.replace(/[^\w-]+/g, '_') + ($('mirror').checked ? '_mirrored' : '') + '.svg';
+      document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(el.href), 4000);
+    } else if (a === 'cut' || a === 'back') {
+      await api('/' + j.id, {method: 'PATCH', body: JSON.stringify({status: a === 'cut' ? 'cut' : 'waiting'})});
+    } else if (a === 'rm') {
+      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Tap again to remove'; b.disabled = false; return; }
+      await api('/' + j.id, {method: 'DELETE'});
+    }
+    if (a !== 'dl') await load();
+  } catch (e) { $('status').textContent = 'That didn’t work. Check the internet connection and try again.'; }
+  b.disabled = false;
+}
+async function load() {
+  let r;
+  try { r = await api(''); } catch (e) { $('status').textContent = 'Can’t reach the queue. Retrying…'; return; }
+  if (r.status === 401) { $('codebox').classList.add('show'); $('status').textContent = 'Enter the staff code to see the queue.'; return; }
+  if (!r.ok) { $('status').textContent = 'The queue had a problem. Retrying…'; return; }
+  $('codebox').classList.remove('show');
+  const {jobs} = await r.json();
+  jobs.forEach(j => { if (!seen.has(j.id)) seen.set(j.id, first ? 0 : Date.now()); }); first = false;
+  const waiting = jobs.filter(j => j.status !== 'cut'), done = jobs.filter(j => j.status === 'cut').reverse();
+  $('waiting').replaceChildren(...(waiting.length ? waiting.map((j, i) => card(j, i + 1)) : [Object.assign(document.createElement('li'), {className: 'emptymsg', textContent: 'No designs waiting. New ones appear here on their own.'})]));
+  $('done').replaceChildren(...done.map(j => card(j, 0)));
+  $('doneSum').textContent = `Already cut (${done.length})`;
+  $('status').textContent = `${waiting.length} waiting · updated ${new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', second: '2-digit'})}`;
+  if (waiting.some(j => Date.now() - seen.get(j.id) < 60000)) document.title = '● New design · Cutter Queue';
+  else document.title = 'Cutter Queue · MHWPL MakerSpace';
+}
+$('codego').onclick = () => { code = $('code').value.trim(); try { localStorage.setItem('cq-code', code) } catch (e) {} load(); };
+$('code').onkeydown = e => { if (e.key === 'Enter') $('codego').click(); };
+load(); setInterval(load, 4000);
+}
+</script>
+</body>
+</html>

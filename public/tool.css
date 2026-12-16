@@ -1,0 +1,25 @@
+/* Neutral tool styling, deliberately unlike the branded MakerSpace guides. */
+:root{color-scheme:light;--bg:#F3F4F6;--panel:#FFFFFF;--line:#E5E7EB;--line2:#D1D5DB;--ink:#111827;--muted:#6B7280;
+--accent:#2563EB;--accent-ink:#1D4ED8;--accent-bg:#EFF6FF;--guide:#DC2626;--cut:#EA580C;--ok:#047857;--ok-bg:#ECFDF5;--warn:#B45309;--warn-bg:#FFFBEB}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,"Segoe UI",Roboto,Ubuntu,"Helvetica Neue",Arial,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.appbar{display:flex;align-items:center;gap:12px;height:48px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.appbar .name{font-weight:700;font-size:16px}
+.appbar .org{color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.appbar .sp{flex:1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--line2);background:var(--panel);font-weight:600}
+.btn:hover{background:#F9FAFB;border-color:#9CA3AF}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-ink)}
+.btn.big{min-height:40px;font-size:15px}
+.btn[disabled]{opacity:.45;cursor:default}
+.btn.danger-armed{border-color:#DC2626;color:#B91C1C}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;background:transparent;min-height:32px;padding:0 10px;font-weight:600;color:var(--muted)}
+.seg button+button{border-left:1px solid var(--line2)}
+.seg button[aria-pressed=true]{background:var(--accent-bg);color:var(--accent-ink)}
+.seg.full{display:flex}.seg.full button{flex:1}
