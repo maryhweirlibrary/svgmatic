@@ -14,6 +14,10 @@
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .row>.btn{flex:1}
 .txt{width:100%;min-height:38px;padding:4px 10px;border:1px solid var(--line2);border-radius:8px;font-size:17px;font-weight:600}
+textarea.txt{resize:vertical;line-height:1.35;font-family:inherit}
+.row .lbl{font-weight:600;width:52px;flex:none}
+.row .seg{flex:1;display:flex}.row .seg button{flex:1}
+#selBody .hint{margin-top:-4px}
 .picked{display:flex;align-items:center;gap:10px;border:1px solid var(--line2);border-radius:8px;padding:4px 6px 4px 10px}
 .picked svg{width:28px;height:28px;fill:var(--ink);flex:none}.picked b{flex:1}
 .fontlist{max-height:228px;overflow:auto;border:1px solid var(--line2);border-radius:8px}
@@ -99,16 +103,20 @@ dialog::backdrop{background:rgba(17,24,39,.4)}
       <h2><span id="selTitle">Selected</span></h2>
       <p class="empty-sel" id="noSel">Click something on the mat to edit it.</p>
       <div id="selBody" class="card" style="border:0;padding:0">
-        <input id="text" class="txt" type="text" maxlength="40" autocomplete="off" aria-label="Text">
+        <textarea id="text" class="txt" rows="2" maxlength="120" autocomplete="off" spellcheck="false" aria-label="Text"></textarea>
+        <p class="hint" id="textHint">Press Enter to add a line.</p>
+        <div class="row" id="alignRow"><span class="lbl">Lines</span><div class="seg" role="group" aria-label="Line alignment" id="alignSeg"><button data-a="left">Left</button><button data-a="center">Center</button><button data-a="right">Right</button></div></div>
+        <label class="sl" id="lhRow">Line gap<input id="lh" type="range" min="0.7" max="2" step="0.05"><output id="lhOut"></output></label>
         <div class="picked" id="picked"><svg viewBox="0 0 256 256" aria-hidden="true"><path id="pickedPath"/></svg><b id="pickedName"></b><button class="btn" id="change">Change</button></div>
         <div id="fontBox">
           <div class="fontlist" id="fonts" role="listbox" aria-label="Font"></div>
         </div>
-        <label class="sl">Size<input id="size" type="range" min="24" max="900" step="2"><output id="sizeOut"></output></label>
+        <label class="sl"><span id="sizeLbl">Size</span><input id="size" type="range" min="24" max="900" step="2"><output id="sizeOut"></output></label>
         <label class="sl" id="spRow">Spacing<input id="spacing" type="range" min="-0.25" max="0.6" step="0.01"><output id="spOut"></output></label>
         <label class="sl" id="cvRow">Curve<input id="curve" type="range" min="-300" max="300" step="5"><output id="cvOut"></output></label>
         <label class="sl">Rotate<input id="rot" type="range" min="-180" max="180" step="1"><output id="rotOut"></output></label>
         <div class="row"><button class="btn" id="flipX" aria-pressed="false">⇋ Flip across</button><button class="btn" id="flipY" aria-pressed="false">⇵ Flip up/down</button></div>
+        <div class="row"><span class="lbl">Center</span><button class="btn" id="cenX" title="Center across the red box">↔ Across</button><button class="btn" id="cenY" title="Center up and down in the red box">↕ Up/down</button></div>
         <div class="row"><button class="btn" id="dup">Duplicate</button><button class="btn" id="del">Delete</button></div>
       </div>
     </section>
@@ -257,34 +265,50 @@ const projArea = () => state.project ? {w: state.project.w * PPI, h: state.proje
 const geomCache = new Map();
 function textD(o) {
   const font = fonts[o.font]; if (!font) return null;
-  const scale = o.size / font.unitsPerEm, glyphs = font.stringToGlyphs(o.text || '');
-  const parts = []; let x = 0, missing = false;
-  glyphs.forEach((g, i) => {
-    if (g.index === 0 && (o.text || '')[i] && !/\s/.test(o.text[i])) missing = true;
-    const adv = g.advanceWidth * scale;
-    parts.push({g, x, adv});
-    x += adv + (glyphs[i + 1] ? font.getKerningValue(g, glyphs[i + 1]) * scale : 0) + (o.spacing || 0) * o.size;
+  const scale = o.size / font.unitsPerEm, sp = (o.spacing || 0) * o.size;
+  const lines = (o.text || '').split('\n'), multi = lines.length > 1;
+  let missing = false;
+  // lay out each line on its own baseline
+  const laid = lines.map(line => {
+    const glyphs = font.stringToGlyphs(line), parts = []; let x = 0;
+    glyphs.forEach((g, i) => {
+      if (g.index === 0 && line[i] && !/\s/.test(line[i])) missing = true;
+      const adv = g.advanceWidth * scale;
+      parts.push({g, x, adv});
+      x += adv + (glyphs[i + 1] ? font.getKerningValue(g, glyphs[i + 1]) * scale : 0) + sp;
+    });
+    return {parts, w: Math.max(0, x - (parts.length ? sp : 0))};
   });
-  const total = Math.max(1, x - (o.spacing || 0) * o.size);
-  const A = (o.curve || 0) * Math.PI / 180, R = A ? total / A : 0;
+  const maxW = Math.max(1, ...laid.map(l => l.w)), lh = (o.lineHeight || 1.1) * o.size;
+  const A = multi ? 0 : (o.curve || 0) * Math.PI / 180, total = Math.max(1, laid[0].w), R = A ? total / A : 0;
   const ds = [];
-  for (const p of parts) {
-    let d = p.g.getPath(p.x, 0, o.size).toPathData(2);
-    if (!d) continue;
-    if (A) { // bend the baseline into an arc: each letter rides the circle, tilted to match
-      const it = new paper.CompoundPath({pathData: d, insert: false});
-      const cx = p.x + p.adv / 2, th = (cx - total / 2) / R;
-      it.translate(new paper.Point(-cx, 0));
-      it.rotate(th * 180 / Math.PI, new paper.Point(0, 0));
-      it.translate(new paper.Point(total / 2 + R * Math.sin(th), R - R * Math.cos(th)));
-      d = it.pathData;
+  laid.forEach((l, li) => {
+    const off = o.align === 'right' ? maxW - l.w : o.align === 'left' ? 0 : (maxW - l.w) / 2, y = li * lh;
+    for (const p of l.parts) {
+      let d = p.g.getPath(p.x + (multi ? off : 0), y, o.size).toPathData(2);
+      if (!d) continue;
+      if (A) { // bend the baseline into an arc: each letter rides the circle, tilted to match
+        const it = new paper.CompoundPath({pathData: d, insert: false});
+        const cx = p.x + p.adv / 2, th = (cx - total / 2) / R;
+        it.translate(new paper.Point(-cx, 0));
+        it.rotate(th * 180 / Math.PI, new paper.Point(0, 0));
+        it.translate(new paper.Point(total / 2 + R * Math.sin(th), R - R * Math.cos(th)));
+        d = it.pathData;
+      }
+      ds.push(d);
     }
-    ds.push(d);
-  }
+  });
   return {d: ds.join(' '), missing};
 }
+// Height of a capital letter at this size: the number patrons compare between lines.
+function capHeight(o) {
+  const font = fonts[o.font]; if (!font) return 0;
+  let ch = font.tables.os2 && font.tables.os2.sCapHeight;
+  if (!ch) { const g = font.charToGlyph('H'), b = g.getBoundingBox(); ch = b.y2 - b.y1; }
+  return ch * o.size / font.unitsPerEm;
+}
 function geom(o) {
-  const key = JSON.stringify([o.kind, o.text, o.font, o.icon, o.tid, o.size, o.spacing, o.curve, o.rot, o.flipX, o.flipY]);
+  const key = JSON.stringify([o.kind, o.text, o.font, o.icon, o.tid, o.size, o.spacing, o.curve, o.rot, o.flipX, o.flipY, o.align, o.lineHeight]);
   if (geomCache.has(key)) return geomCache.get(key);
   let base;
   if (o.kind === 'icon') { const d = o.d || (ICON[o.icon] || {}).d; base = d ? {d, iconScale: o.size / 256} : null; }
@@ -418,6 +442,9 @@ function draw() {
       }
     });
   }
+  if (drag && drag.guides) for (const gd of drag.guides)
+    el('line', gd.x != null ? {x1: gd.x, y1: v.y, x2: gd.x, y2: v.y + v.h} : {x1: v.x, y1: gd.y, x2: v.x + v.w, y2: gd.y}, cv)
+      .setAttribute('style', 'stroke:#DB2777;stroke-width:1.2;vector-effect:non-scaling-stroke;pointer-events:none');
   $('lgCut').hidden = !showCut; $('lgBack').hidden = !ol.backing;
   // status line
   const b = bounds(ol), a = projArea(), bits = [];
@@ -467,16 +494,24 @@ function syncPanel() {
   if (!o) { $('selTitle').textContent = 'Selected'; return; }
   const icon = o.kind === 'icon';
   $('selTitle').textContent = icon ? 'Selected picture' : 'Selected text';
-  $('text').hidden = icon; $('picked').hidden = !icon; $('fontBox').hidden = icon; $('spRow').hidden = icon; $('cvRow').hidden = icon;
+  const multi = !icon && (o.text || '').includes('\n');
+  $('text').hidden = icon; $('textHint').hidden = icon; $('picked').hidden = !icon; $('fontBox').hidden = icon; $('spRow').hidden = icon;
+  $('cvRow').hidden = icon || multi; $('alignRow').hidden = !multi; $('lhRow').hidden = !multi;
+  $('textHint').textContent = multi ? 'Each line is the same size. Curve works on a single line.' : 'Press Enter to add a line.';
   if (icon) { const ic = ICON[o.icon] || {}; $('pickedPath').setAttribute('d', o.d || ic.d || ''); $('pickedName').textContent = o.label || ic.label || ''; $('change').hidden = !!o.d; }
   else {
     if (document.activeElement !== $('text')) $('text').value = o.text;
     document.querySelectorAll('.fo').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === o.font));
     $('spacing').value = o.spacing || 0; setOut('spOut', ((o.spacing || 0) > 0 ? '+' : '') + Math.round((o.spacing || 0) * 100));
+    document.querySelectorAll('[data-a]').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === (o.align || 'center')));
+    $('lh').value = o.lineHeight || 1.1; setOut('lhOut', (o.lineHeight || 1.1).toFixed(2) + '×');
     $('curve').value = o.curve || 0; setOut('cvOut', !o.curve ? 'Straight' : (o.curve > 0 ? 'Arch ' : 'Smile ') + Math.abs(o.curve) + '°');
   }
   const p = placed(o);
-  $('size').value = o.size; setOut('sizeOut', p ? fmt(Math.max(p.bw, p.bh)) : '');
+  $('size').value = o.size;
+  $('sizeLbl').textContent = icon ? 'Size' : 'Letters';
+  setOut('sizeOut', icon ? (p ? fmt(Math.max(p.bw, p.bh)) : '') : fmt(capHeight(o), 2));
+  $('size').title = icon ? 'Size of the longest side' : 'Height of a capital letter. Lines with the same number match.';
   $('rot').value = o.rot || 0; setOut('rotOut', (o.rot || 0) + '°');
   $('flipX').setAttribute('aria-pressed', !!o.flipX); $('flipY').setAttribute('aria-pressed', !!o.flipY);
 }
@@ -491,6 +526,11 @@ $('rot').addEventListener('dblclick', () => cur() && change(() => { cur().rot = 
 $('curve').addEventListener('dblclick', () => cur() && change(() => { cur().curve = 0; }));
 $('flipX').onclick = () => cur() && change(() => { cur().flipX = !cur().flipX; });
 $('flipY').onclick = () => cur() && change(() => { cur().flipY = !cur().flipY; });
+document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => cur() && change(() => { cur().align = b.dataset.a; }));
+$('lh').addEventListener('input', e => { if (cur()) change(() => { cur().lineHeight = +e.target.value; }); });
+// center the selected item in the red box (or the mat when there's no box)
+$('cenX').onclick = () => cur() && change(() => { const a = projArea(); cur().x = Math.round(a.x + a.w / 2); });
+$('cenY').onclick = () => cur() && change(() => { const a = projArea(); cur().y = Math.round(a.y + a.h / 2); });
 $('dup').onclick = () => cur() && change(() => { const c = JSON.parse(JSON.stringify(cur())); c.x += 30; c.y += 30; state.objs.push(c); sel = state.objs.length - 1; });
 $('del').onclick = () => cur() && change(() => { state.objs.splice(sel, 1); sel = Math.min(sel, state.objs.length - 1); });
 document.querySelectorAll('[data-u]').forEach(b => b.onclick = () => change(() => { state.units = b.dataset.u; }));
@@ -677,7 +717,26 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => {
   if (!drag) return;
   const p = pt(e), o = state.objs[drag.i];
-  if (drag.mode === 'move') { o.x = Math.round(p.x - drag.dx); o.y = Math.round(p.y - drag.dy); }
+  if (drag.mode === 'move') {
+    let nx = p.x - drag.dx, ny = p.y - drag.dy; drag.guides = [];
+    if (!e.altKey) { // hold Alt to move freely
+      const pl = placed(o), hw = pl ? pl.bw / 2 : 0, hh = pl ? pl.bh / 2 : 0;
+      const tol = 8 * cv.viewBox.baseVal.width / cv.clientWidth; // about 8 screen pixels
+      const a = projArea(), xs = [], ys = [];
+      if (state.project) { xs.push([a.x + a.w / 2, 'c'], [a.x, 'e'], [a.x + a.w, 'e']); ys.push([a.y + a.h / 2, 'c'], [a.y, 'e'], [a.y + a.h, 'e']); }
+      else { xs.push([W / 2, 'c']); ys.push([H / 2, 'c']); }
+      state.objs.forEach((q, j) => { if (j === drag.i) return; const r = placed(q); if (!r) return;
+        xs.push([q.x, 'c'], [r.left, 'e'], [r.left + r.bw, 'e']); ys.push([q.y, 'c'], [r.top, 'e'], [r.top + r.bh, 'e']); });
+      const best = (pos, half, list) => { let hit = null;
+        for (const [t, kind] of list) for (const [edge, shift] of kind === 'c' ? [[pos, 0]] : [[pos - half, half], [pos + half, -half]]) {
+          const dd = Math.abs(edge - t); if (dd < tol && (!hit || dd < hit.dd)) hit = {dd, to: t + shift, line: t}; }
+        return hit; };
+      const hx = best(nx, hw, xs), hy = best(ny, hh, ys);
+      if (hx) { nx = hx.to; drag.guides.push({x: hx.line}); }
+      if (hy) { ny = hy.to; drag.guides.push({y: hy.line}); }
+    }
+    o.x = Math.round(nx); o.y = Math.round(ny);
+  }
   else { // top-left corner stays put; bottom-right follows the pointer
     const k = Math.max(0.05, ((p.x - drag.cx) + (p.y - drag.cy)) / drag.d0);
     o.size = Math.round(Math.min(900, Math.max(24, drag.size0 * k)));
